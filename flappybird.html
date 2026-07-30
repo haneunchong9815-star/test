@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Flappy Bird</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: #1e1e1e;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    overflow: hidden;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  h1 { margin: 8px 0; }
+  #info { margin-bottom: 8px; font-size: 18px; }
+  #wrapper { position: relative; }
+  canvas {
+    background: #70c5ce;
+    border: 2px solid #444;
+    display: block;
+    touch-action: none;
+    max-width: 95vw;
+    max-height: 75vh;
+  }
+  #overlay {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.8);
+    padding: 20px 30px;
+    border-radius: 8px;
+    text-align: center;
+  }
+  #overlay button {
+    margin-top: 10px;
+    padding: 10px 20px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  p { font-size: 14px; color: #aaa; }
+</style>
+</head>
+<body>
+  <h1>Flappy Bird</h1>
+  <div id="info">得分: <span id="score">0</span> &nbsp;|&nbsp; 最高分: <span id="best">0</span></div>
+  <div id="wrapper">
+    <canvas id="game" width="360" height="540"></canvas>
+    <div id="overlay">
+      <div id="overlayText">点击 / 按空格 开始</div>
+      <button id="restartBtn">开始游戏</button>
+    </div>
+  </div>
+  <p>点击屏幕 / 鼠标点击 / 空格键 让小鸟飞起来</p>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const overlay = document.getElementById('overlay');
+const overlayText = document.getElementById('overlayText');
+const restartBtn = document.getElementById('restartBtn');
+
+const W = canvas.width;
+const H = canvas.height;
+
+const GRAVITY = 0.45;
+const FLAP = -8;
+const PIPE_GAP = 150;
+const PIPE_WIDTH = 60;
+const PIPE_SPACING = 200;
+const GROUND_HEIGHT = 60;
+
+let bird, pipes, score, best, frame, state; // state: 'ready' | 'playing' | 'over'
+
+best = Number(localStorage.getItem('flappyBest') || 0);
+bestEl.textContent = best;
+
+function reset() {
+  bird = { x: W * 0.3, y: H / 2, vy: 0, r: 14 };
+  pipes = [];
+  score = 0;
+  frame = 0;
+  scoreEl.textContent = score;
+  state = 'ready';
+  overlayText.textContent = '点击 / 按空格 开始';
+  restartBtn.textContent = '开始游戏';
+  overlay.style.display = 'block';
+}
+
+function spawnPipe() {
+  const margin = 50;
+  const top = margin + Math.random() * (H - GROUND_HEIGHT - PIPE_GAP - margin * 2);
+  pipes.push({ x: W, top: top, passed: false });
+}
+
+function flap() {
+  if (state === 'ready') {
+    state = 'playing';
+    overlay.style.display = 'none';
+  }
+  if (state === 'playing') {
+    bird.vy = FLAP;
+  } else if (state === 'over') {
+    reset();
+  }
+}
+
+function update() {
+  if (state !== 'playing') return;
+  frame++;
+
+  bird.vy += GRAVITY;
+  bird.y += bird.vy;
+
+  if (frame % Math.round(PIPE_SPACING / 3) === 0) {
+    spawnPipe();
+  }
+
+  const speed = 3;
+  pipes.forEach(p => p.x -= speed);
+  pipes = pipes.filter(p => p.x + PIPE_WIDTH > 0);
+
+  pipes.forEach(p => {
+    if (!p.passed && p.x + PIPE_WIDTH < bird.x) {
+      p.passed = true;
+      score++;
+      scoreEl.textContent = score;
+    }
+  });
+
+  if (bird.y + bird.r > H - GROUND_HEIGHT || bird.y - bird.r < 0) {
+    endGame();
+    return;
+  }
+
+  for (const p of pipes) {
+    const withinX = bird.x + bird.r > p.x && bird.x - bird.r < p.x + PIPE_WIDTH;
+    if (withinX) {
+      const hitsTop = bird.y - bird.r < p.top;
+      const hitsBottom = bird.y + bird.r > p.top + PIPE_GAP;
+      if (hitsTop || hitsBottom) {
+        endGame();
+        return;
+      }
+    }
+  }
+}
+
+function endGame() {
+  state = 'over';
+  if (score > best) {
+    best = score;
+    localStorage.setItem('flappyBest', best);
+    bestEl.textContent = best;
+  }
+  overlayText.textContent = `游戏结束！得分: ${score}`;
+  restartBtn.textContent = '再来一局';
+  overlay.style.display = 'block';
+}
+
+function draw() {
+  ctx.fillStyle = '#70c5ce';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#4caf50';
+  pipes.forEach(p => {
+    ctx.fillRect(p.x, 0, PIPE_WIDTH, p.top);
+    ctx.fillRect(p.x, p.top + PIPE_GAP, PIPE_WIDTH, H - GROUND_HEIGHT - (p.top + PIPE_GAP));
+  });
+
+  ctx.fillStyle = '#ded895';
+  ctx.fillRect(0, H - GROUND_HEIGHT, W, GROUND_HEIGHT);
+
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  const angle = Math.max(-0.5, Math.min(0.9, bird.vy / 10));
+  ctx.rotate(angle);
+  ctx.fillStyle = '#ffeb3b';
+  ctx.beginPath();
+  ctx.arc(0, 0, bird.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  ctx.arc(5, -4, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ff9800';
+  ctx.beginPath();
+  ctx.moveTo(bird.r - 2, 0);
+  ctx.lineTo(bird.r + 8, -3);
+  ctx.lineTo(bird.r + 8, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ') {
+    e.preventDefault();
+    flap();
+  }
+});
+
+canvas.addEventListener('mousedown', flap);
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  flap();
+}, { passive: false });
+
+restartBtn.addEventListener('click', flap);
+
+reset();
+loop();
+</script>
+</body>
+</html>

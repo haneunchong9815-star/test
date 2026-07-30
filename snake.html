@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>贪吃蛇</title>
 <style>
   body {
@@ -11,12 +12,18 @@
     background: #1e1e1e;
     color: #eee;
     font-family: Arial, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   h1 { margin: 16px 0 8px; }
   #info { margin-bottom: 8px; font-size: 18px; }
   canvas {
     background: #111;
     border: 2px solid #4caf50;
+    max-width: 90vw;
+    max-height: 90vw;
+    touch-action: none;
   }
   #overlay {
     position: absolute;
@@ -36,6 +43,27 @@
     cursor: pointer;
   }
   #wrapper { position: relative; }
+  #dpad {
+    display: grid;
+    grid-template-columns: 60px 60px 60px;
+    grid-template-rows: 60px 60px 60px;
+    gap: 6px;
+    margin-top: 16px;
+  }
+  #dpad button {
+    font-size: 24px;
+    background: #333;
+    color: #eee;
+    border: 2px solid #4caf50;
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
+  #dpad button:active { background: #4caf50; }
+  #up { grid-column: 2; grid-row: 1; }
+  #left { grid-column: 1; grid-row: 2; }
+  #pauseBtn { grid-column: 2; grid-row: 2; font-size: 16px; }
+  #right { grid-column: 3; grid-row: 2; }
+  #down { grid-column: 2; grid-row: 3; }
 </style>
 </head>
 <body>
@@ -48,7 +76,14 @@
       <button id="restartBtn">再来一局 (空格)</button>
     </div>
   </div>
-  <p>方向键 / WASD 控制方向，空格暂停或重新开始</p>
+  <div id="dpad">
+    <button id="up">▲</button>
+    <button id="left">◀</button>
+    <button id="pauseBtn">⏸</button>
+    <button id="right">▶</button>
+    <button id="down">▼</button>
+  </div>
+  <p>方向键/WASD/触屏按钮/滑动 控制方向，空格或中间按钮暂停</p>
 
 <script>
 const canvas = document.getElementById('game');
@@ -157,16 +192,27 @@ function loop() {
   }
 }
 
+function setDirection(dir) {
+  if (gameOver) return;
+  // prevent reversing directly into itself
+  if (direction.x + dir.x === 0 && direction.y + dir.y === 0 && snake.length > 1) return;
+  nextDirection = dir;
+}
+
+function togglePause() {
+  if (gameOver) {
+    init();
+  } else {
+    paused = !paused;
+  }
+}
+
 document.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
 
   if (key === ' ') {
     e.preventDefault();
-    if (gameOver) {
-      init();
-    } else {
-      paused = !paused;
-    }
+    togglePause();
     return;
   }
 
@@ -178,13 +224,37 @@ document.addEventListener('keydown', (e) => {
 
   if (dir) {
     e.preventDefault();
-    // prevent reversing directly into itself
-    if (direction.x + dir.x === 0 && direction.y + dir.y === 0 && snake.length > 1) return;
-    nextDirection = dir;
+    setDirection(dir);
   }
 });
 
 restartBtn.addEventListener('click', init);
+
+document.getElementById('up').addEventListener('click', () => setDirection({ x: 0, y: -1 }));
+document.getElementById('down').addEventListener('click', () => setDirection({ x: 0, y: 1 }));
+document.getElementById('left').addEventListener('click', () => setDirection({ x: -1, y: 0 }));
+document.getElementById('right').addEventListener('click', () => setDirection({ x: 1, y: 0 }));
+document.getElementById('pauseBtn').addEventListener('click', togglePause);
+
+// swipe support on the canvas
+let touchStartX = 0, touchStartY = 0;
+canvas.addEventListener('touchstart', (e) => {
+  const t = e.changedTouches[0];
+  touchStartX = t.clientX;
+  touchStartY = t.clientY;
+}, { passive: true });
+
+canvas.addEventListener('touchend', (e) => {
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStartX;
+  const dy = t.clientY - touchStartY;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) {
+    setDirection(dx > 0 ? { x: 1, y: 0 } : { x: -1, y: 0 });
+  } else {
+    setDirection(dy > 0 ? { x: 0, y: 1 } : { x: 0, y: -1 });
+  }
+}, { passive: true });
 
 init();
 </script>

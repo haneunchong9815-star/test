@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代号：先锋突击 (FPS Arena)</title>
+<style>
+  :root {
+    --health: #e53935;
+    --shield: #29b6f6;
+    --ult: #ffc107;
+    --accent: #4caf50;
+  }
+  html, body {
+    margin: 0; height: 100%; background: #05070a; color: #eee;
+    font-family: "Segoe UI", Arial, sans-serif; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  #app { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+
+  /* ---------- Hero select ---------- */
+  #heroSelect {
+    position: absolute; inset: 0; z-index: 50;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 30%, #1a2233, #05070a 70%);
+  }
+  #heroSelect h1 { font-size: 34px; letter-spacing: 4px; margin-bottom: 4px; color: #fff; text-shadow: 0 0 20px #4caf50; }
+  #heroSelect .sub { color: #9aa; margin-bottom: 24px; font-size: 14px; }
+  .heroCards { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; max-width: 1000px; }
+  .heroCard {
+    width: 240px; background: #12161f; border: 2px solid #2a3242; border-radius: 12px;
+    padding: 16px; cursor: pointer; transition: transform .15s, border-color .15s;
+  }
+  .heroCard:hover { transform: translateY(-6px); border-color: var(--accent); }
+  .heroCard .icon { font-size: 40px; text-align: center; margin-bottom: 6px; }
+  .heroCard h3 { margin: 4px 0; text-align: center; color: #fff; }
+  .heroCard .role { text-align: center; color: #8bc34a; font-size: 12px; margin-bottom: 10px; }
+  .heroCard ul { list-style: none; padding: 0; margin: 0; font-size: 12.5px; color: #ccc; line-height: 1.7; }
+  .heroCard li b { color: #ffc107; }
+  .heroCard .key { display: inline-block; background: #2a3242; border-radius: 4px; padding: 0 5px; margin-right: 4px; color: #fff; }
+  #heroSelect .hint { margin-top: 22px; color: #777; font-size: 12.5px; }
+
+  /* ---------- Game screen ---------- */
+  #gameContainer { position: relative; display: none; width: 100vw; height: 100vh; }
+  #view { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; image-rendering: pixelated; }
+  #minimap {
+    position: absolute; top: 16px; right: 16px; width: 150px; height: 150px;
+    background: rgba(0,0,0,0.55); border: 2px solid #3a4356; border-radius: 6px;
+  }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%; width: 20px; height: 20px; transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #crosshair div { position: absolute; background: #fff; opacity: .85; }
+  #crosshair .h { top: 9px; left: 0; width: 20px; height: 2px; }
+  #crosshair .v { left: 9px; top: 0; width: 2px; height: 20px; }
+  #crosshair .dot { top: 9px; left: 9px; width: 2px; height: 2px; }
+
+  #hitmarker {
+    position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; transform: translate(-50%,-50%) rotate(45deg);
+    pointer-events: none; opacity: 0;
+  }
+  #hitmarker div { position: absolute; background: #ff5252; }
+  #hitmarker .a { top: 0; left: 11px; width: 4px; height: 8px; }
+  #hitmarker .b { bottom: 0; left: 11px; width: 4px; height: 8px; }
+  #hitmarker .c { left: 0; top: 11px; height: 4px; width: 8px; }
+  #hitmarker .d { right: 0; top: 11px; height: 4px; width: 8px; }
+
+  #vignette { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 0 rgba(255,0,0,0); transition: box-shadow .2s; }
+
+  #hud { position: absolute; inset: 0; pointer-events: none; }
+  #bottomLeft { position: absolute; left: 20px; bottom: 20px; width: 260px; }
+  .barRow { display: flex; align-items: center; margin-bottom: 6px; }
+  .barLabel { width: 44px; font-size: 11px; color: #ccc; }
+  .barBg { flex: 1; height: 16px; background: #1a1a1a; border: 1px solid #333; border-radius: 3px; overflow: hidden; }
+  .barFill { height: 100%; width: 100%; transition: width .15s; }
+  #healthFill { background: linear-gradient(90deg, #b71c1c, var(--health)); }
+  #shieldFill { background: linear-gradient(90deg, #01579b, var(--shield)); }
+  #barText { font-size: 11px; color: #ddd; margin-left: 6px; width: 55px; text-align: right; }
+
+  #bottomRight { position: absolute; right: 20px; bottom: 20px; text-align: right; }
+  #weaponName { font-size: 15px; color: #fff; text-shadow: 0 0 6px #000; }
+  #ammoText { font-size: 30px; color: #fff; font-weight: bold; text-shadow: 0 0 6px #000; }
+  #reloadBar { width: 140px; height: 5px; background: #222; margin-left: auto; margin-top: 4px; border-radius: 3px; overflow: hidden; display: none; }
+  #reloadFill { height: 100%; width: 0%; background: var(--ult); }
+
+  #abilityRow { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 10px; align-items: flex-end; }
+  .abilitySlot {
+    width: 58px; height: 58px; border-radius: 8px; background: #12161f; border: 2px solid #2a3242;
+    position: relative; overflow: hidden; text-align: center;
+  }
+  .abilitySlot .label { position: absolute; top: 2px; left: 4px; font-size: 10px; color: #ffc107; font-weight: bold; }
+  .abilitySlot .glyph { font-size: 24px; margin-top: 14px; }
+  .abilitySlot .cd { position: absolute; inset: 0; background: rgba(0,0,0,0.72); display: flex; align-items: center; justify-content: center; font-size: 16px; color: #fff; }
+  #ultSlot { width: 78px; height: 78px; }
+  #ultSlot.ready { border-color: var(--ult); box-shadow: 0 0 14px var(--ult); }
+  #ultBarWrap { width: 78px; height: 8px; background: #222; border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  #ultBarFill { height: 100%; width: 0%; background: var(--ult); }
+
+  #topCenter { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #waveText { font-size: 18px; color: #fff; text-shadow: 0 0 6px #000; letter-spacing: 2px; }
+  #centerMsg {
+    position: absolute; top: 40%; left: 50%; transform: translate(-50%,-50%);
+    font-size: 26px; color: #ffc107; text-shadow: 0 0 10px #000; opacity: 0; transition: opacity .4s; text-align: center;
+  }
+
+  #scoreText { position: absolute; top: 18px; left: 20px; font-size: 14px; color: #ccc; }
+
+  #killFeed { position: absolute; top: 60px; right: 16px; width: 220px; text-align: right; font-size: 12.5px; }
+  #killFeed div { background: rgba(0,0,0,0.45); margin-bottom: 4px; padding: 3px 8px; border-radius: 4px; color: #ddd; }
+
+  #pauseOverlay, #gameOverOverlay {
+    position: absolute; inset: 0; background: rgba(5,7,10,0.88); z-index: 60;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+  }
+  #pauseOverlay h2, #gameOverOverlay h2 { font-size: 30px; margin-bottom: 8px; }
+  #gameOverOverlay .stats { color: #ccc; font-size: 15px; line-height: 1.8; margin-bottom: 18px; text-align: center; }
+  .bigBtn {
+    padding: 12px 28px; font-size: 16px; background: var(--accent); color: #06280b; border: none;
+    border-radius: 6px; cursor: pointer; font-weight: bold; margin-top: 6px;
+  }
+  .bigBtn.secondary { background: #333; color: #eee; }
+  #controlsHint { color: #888; font-size: 13px; margin-top: 14px; line-height: 1.6; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="heroSelect">
+    <h1>代号：先锋突击</h1>
+    <div class="sub">选择你的英雄 &mdash; 生存尽可能多的波次</div>
+    <div class="heroCards">
+      <div class="heroCard" data-hero="assault">
+        <div class="icon">🛡️</div>
+        <h3>突击兵 Vanguard</h3>
+        <div class="role">近战突进 / 高爆发</div>
+        <ul>
+          <li>武器：突击步枪 + 手枪</li>
+          <li><span class="key">Q</span>冲刺突进 <b>(6s CD)</b></li>
+          <li><span class="key">E</span>护盾屏障，减伤50% <b>(10s CD)</b></li>
+          <li><span class="key">F</span>大招：狂暴模式，无限弹药+射速伤害提升</li>
+        </ul>
+      </div>
+      <div class="heroCard" data-hero="recon">
+        <div class="icon">🎯</div>
+        <h3>斥候 Recon</h3>
+        <div class="role">远程狙击 / 侦查</div>
+        <ul>
+          <li>武器：狙击步枪(右键瞄准) + 手枪</li>
+          <li><span class="key">Q</span>闪现突进 <b>(8s CD)</b></li>
+          <li><span class="key">E</span>侦查扫描，小地图显示敌人 <b>(12s CD)</b></li>
+          <li><span class="key">F</span>大招：death gaze，必杀连续爆头</li>
+        </ul>
+      </div>
+      <div class="heroCard" data-hero="support">
+        <div class="icon">✚</div>
+        <h3>医疗兵 Medic</h3>
+        <div class="role">持续作战 / 治疗</div>
+        <ul>
+          <li>武器：冲锋枪 + 手枪</li>
+          <li><span class="key">Q</span>快速治疗，回复生命 <b>(8s CD)</b></li>
+          <li><span class="key">E</span>治疗力场，站内持续回血 <b>(14s CD)</b></li>
+          <li><span class="key">F</span>大招：庇护 - 短暂无敌并回满生命</li>
+        </ul>
+      </div>
+    </div>
+    <div class="hint">点击一张英雄卡开始游戏（会自动锁定鼠标）&nbsp;|&nbsp; WASD移动 · 鼠标视角 · 左键开火 · R装弹 · Shift疾跑 · Esc暂停</div>
+  </div>
+
+  <div id="gameContainer">
+    <canvas id="view"></canvas>
+    <canvas id="minimap"></canvas>
+    <div id="vignette"></div>
+    <div id="crosshair"><div class="h"></div><div class="v"></div></div>
+    <div id="hitmarker"><div class="a"></div><div class="b"></div><div class="c"></div><div class="d"></div></div>
+
+    <div id="hud">
+      <div id="topCenter"><div id="waveText">WAVE 1</div></div>
+      <div id="scoreText">击杀: 0　最高纪录波次: 0</div>
+      <div id="centerMsg"></div>
+      <div id="killFeed"></div>
+
+      <div id="bottomLeft">
+        <div class="barRow">
+          <div class="barLabel">生命</div>
+          <div class="barBg"><div id="healthFill" class="barFill"></div></div>
+          <div id="barText">100/100</div>
+        </div>
+        <div class="barRow">
+          <div class="barLabel">护盾</div>
+          <div class="barBg"><div id="shieldFill" class="barFill"></div></div>
+          <div id="shieldText" class="barText" style="position:static;"></div>
+        </div>
+      </div>
+
+      <div id="bottomRight">
+        <div id="weaponName">突击步枪</div>
+        <div id="ammoText">30 / ∞</div>
+        <div id="reloadBar"><div id="reloadFill"></div></div>
+      </div>
+
+      <div id="abilityRow">
+        <div class="abilitySlot" id="qSlot"><div class="label">Q</div><div class="glyph">⚡</div><div class="cd" id="qCd" style="display:none;"></div></div>
+        <div class="abilitySlot" id="eSlot"><div class="label">E</div><div class="glyph">🛡</div><div class="cd" id="eCd" style="display:none;"></div></div>
+        <div style="text-align:center;">
+          <div class="abilitySlot" id="ultSlot"><div class="label">F</div><div class="glyph">★</div></div>
+          <div id="ultBarWrap"><div id="ultBarFill"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="pauseOverlay">
+      <h2>已暂停</h2>
+      <div id="controlsHint">
+        WASD 移动 &nbsp;|&nbsp; 鼠标 视角 &nbsp;|&nbsp; 左键 开火 &nbsp;|&nbsp; 右键 瞄准(狙击)<br>
+        R 装弹 &nbsp;|&nbsp; Shift 疾跑 &nbsp;|&nbsp; Q / E 技能 &nbsp;|&nbsp; F 大招 &nbsp;|&nbsp; Esc 暂停/继续
+      </div>
+      <button class="bigBtn" id="resumeBtn">点击继续游戏</button>
+      <button class="bigBtn secondary" id="quitBtn">返回英雄选择</button>
+    </div>
+
+    <div id="gameOverOverlay">
+      <h2 id="gameOverTitle">阵亡</h2>
+      <div class="stats" id="gameOverStats"></div>
+      <button class="bigBtn" id="restartBtn">再来一局</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+/* ============================== 存档（安全读写，避免 file:// 下 localStorage 抛错崩溃） ============================== */
+function safeGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+function safeSet(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* ignore */ } }
+let bestWave = Number(safeGet('shooterBestWave') || 0);
+
+/* ============================== 地图（光线投射网格） ============================== */
+const MAP_W = 24, MAP_H = 24, CELL = 1;
+function makeGrid() {
+  const g = [];
+  for (let y = 0; y < MAP_H; y++) g.push(new Array(MAP_W).fill(0));
+  return g;
+}
+function fillRect(g, x0, y0, x1, y1, v) {
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) g[y][x] = v;
+}
+const grid = makeGrid();
+fillRect(grid, 0, 0, MAP_W - 1, 0, 1);
+fillRect(grid, 0, MAP_H - 1, MAP_W - 1, MAP_H - 1, 1);
+fillRect(grid, 0, 0, 0, MAP_H - 1, 1);
+fillRect(grid, MAP_W - 1, 0, MAP_W - 1, MAP_H - 1, 1);
+
+// 十字分隔墙，四个象限房间 + 中央枢纽，每面墙留门
+const doorGaps = [[5, 6], [17, 18]];
+function inGap(v) { return doorGaps.some(([a, b]) => v >= a && v <= b); }
+for (let y = 1; y < MAP_H - 1; y++) {
+  if (!inGap(y)) { grid[y][11] = 1; grid[y][12] = 1; }
+}
+for (let x = 1; x < MAP_W - 1; x++) {
+  if (!inGap(x)) { grid[11][x] = 1; grid[12][x] = 1; }
+}
+// 中央枢纽保持空旷
+fillRect(grid, 9, 9, 14, 14, 0);
+// 掩体箱子（类型2），散布在四个房间与枢纽
+const crates = [
+  [3,3],[4,8],[8,4],[3,19],[4,15],[8,19],
+  [19,3],[15,4],[19,8],[19,19],[15,19],[19,15],
+  [10,10],[13,13],[10,13],[13,10]
+];
+crates.forEach(([x, y]) => { if (grid[y][x] === 0) grid[y][x] = 2; });
+
+function isWall(cx, cy) {
+  const ix = Math.floor(cx), iy = Math.floor(cy);
+  if (ix < 0 || iy < 0 || ix >= MAP_W || iy >= MAP_H) return true;
+  return grid[iy][ix] !== 0;
+}
+
+const spawnPoints = [
+  [3,3],[20,3],[3,20],[20,20],[3,12],[20,12],[12,3],[12,20],
+  [6,6],[17,6],[6,17],[17,17]
+];
+
+/* ============================== 音效（Web Audio，纯合成，无需外部资源） ============================== */
+let actx = null;
+function ensureAudio() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; } } }
+function beep(freq, dur, type, gain, slideTo) {
+  if (!actx) return;
+  const t0 = actx.currentTime;
+  const osc = actx.createOscillator();
+  const g = actx.createGain();
+  osc.type = type || 'square';
+  osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(1,slideTo), t0 + dur);
+  g.gain.setValueAtTime(gain || 0.15, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  osc.connect(g).connect(actx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+const SFX = {
+  shoot(kind) {
+    if (kind === 'sniper') beep(180, 0.25, 'sawtooth', 0.22, 40);
+    else if (kind === 'smg') beep(320, 0.06, 'square', 0.08, 160);
+    else if (kind === 'pistol') beep(400, 0.08, 'square', 0.12, 120);
+    else beep(260, 0.09, 'square', 0.12, 90);
+  },
+  hit() { beep(900, 0.05, 'triangle', 0.12); },
+  kill() { beep(700, 0.15, 'sawtooth', 0.15, 200); },
+  reload() { beep(220, 0.12, 'sine', 0.08, 260); },
+  hurt() { beep(140, 0.18, 'sawtooth', 0.18, 60); },
+  ability() { beep(500, 0.15, 'sine', 0.15, 700); },
+  ult() { beep(300, 0.4, 'sawtooth', 0.2, 900); },
+  waveClear() { beep(500, 0.5, 'sine', 0.18, 900); },
+  gameover() { beep(220, 0.8, 'sawtooth', 0.2, 60); },
+  empty() { beep(120, 0.05, 'square', 0.08); }
+};
+
+/* ============================== 武器定义 ============================== */
+const WEAPONS = {
+  pistol:  { name: '手枪',     dmg: 20, fireRate: 300, clip: 12, reload: 1000, spread: 0.012, auto: false, kind: 'pistol' },
+  rifle:   { name: '突击步枪', dmg: 15, fireRate: 110, clip: 30, reload: 1600, spread: 0.03,  auto: true,  kind: 'rifle' },
+  sniper:  { name: '狙击步枪', dmg: 90, fireRate: 900, clip: 5,  reload: 2200, spread: 0.02,  auto: false, kind: 'sniper', zoomSpread: 0.002 },
+  smg:     { name: '冲锋枪',   dmg: 10, fireRate: 80,  clip: 40, reload: 1800, spread: 0.045, auto: true,  kind: 'smg' }
+};
+
+/* ============================== 英雄定义 ============================== */
+const HEROES = {
+  assault: {
+    name: '突击兵 Vanguard', weapons: ['rifle', 'pistol'],
+    q: { name: '冲刺突进', cooldown: 6 }, e: { name: '护盾屏障', cooldown: 10, duration: 4 },
+    ultName: '狂暴模式', ultDuration: 8
+  },
+  recon: {
+    name: '斥候 Recon', weapons: ['sniper', 'pistol'],
+    q: { name: '闪现突进', cooldown: 8 }, e: { name: '侦查扫描', cooldown: 12, duration: 5 },
+    ultName: 'Death Gaze', ultDuration: 6
+  },
+  support: {
+    name: '医疗兵 Medic', weapons: ['smg', 'pistol'],
+    q: { name: '快速治疗', cooldown: 8 }, e: { name: '治疗力场', cooldown: 14, duration: 6 },
+    ultName: '庇护', ultDuration: 5
+  }
+};
+
+/* ============================== 玩家状态 ============================== */
+const player = {
+  x: 12.5, y: 12.5, angle: 0, radius: 0.25,
+  health: 100, maxHealth: 100, shield: 50, maxShield: 50, shieldRegenDelay: 0,
+  hero: null, weapons: [], weaponIndex: 0, ammo: {}, reloading: false, reloadT: 0,
+  qCd: 0, eCd: 0, ultCharge: 0, ultActive: false, ultTimeLeft: 0,
+  effects: {}, // dash, barrier, zone, invuln, deadeye, berserk -> {timeLeft, ...}
+  sprintHeld: false, aiming: false, alive: true
+};
+
+let waveNumber = 1, killCount = 0, score = 0;
+let enemies = [];
+let spawnQueue = [];
+let waveIntermission = 0;
+let gameState = 'menu'; // menu | playing | paused | gameover
+let killFeedItems = [];
+let hitFlashT = 0;
+
+/* ============================== 输入 ============================== */
+const keys = {};
+let mouseDX = 0;
+let mouseDown = false, mouseRightDown = false;
+
+document.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (gameState === 'playing') {
+    if (e.code === 'KeyR') startReload();
+    if (e.code === 'KeyQ') useAbilityQ();
+    if (e.code === 'KeyE') useAbilityE();
+    if (e.code === 'KeyF') useUltimate();
+    if (e.code === 'Digit1') switchWeapon(0);
+    if (e.code === 'Digit2') switchWeapon(1);
+    if (e.code === 'Escape') togglePause(true);
+  } else if (gameState === 'paused' && e.code === 'Escape') {
+    togglePause(false);
+  }
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+const viewCanvas = document.getElementById('view');
+viewCanvas.addEventListener('mousedown', (e) => {
+  if (gameState !== 'playing') return;
+  if (e.button === 0) mouseDown = true;
+  if (e.button === 2) mouseRightDown = true;
+});
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseDown = false;
+  if (e.button === 2) mouseRightDown = false;
+});
+viewCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('mousemove', (e) => {
+  if (document.pointerLockElement === viewCanvas) mouseDX += e.movementX || 0;
+});
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement !== viewCanvas && gameState === 'playing') {
+    togglePause(true);
+  }
+});
+
+/* ============================== 英雄选择 / 开局 ============================== */
+document.querySelectorAll('.heroCard').forEach(card => {
+  card.addEventListener('click', () => startGame(card.dataset.hero));
+});
+document.getElementById('resumeBtn').addEventListener('click', () => togglePause(false));
+document.getElementById('quitBtn').addEventListener('click', () => { location.reload(); });
+document.getElementById('restartBtn').addEventListener('click', () => { location.reload(); });
+
+function startGame(heroKey) {
+  ensureAudio();
+  player.hero = heroKey;
+  const hero = HEROES[heroKey];
+  player.weapons = hero.weapons.map(k => Object.assign({}, WEAPONS[k]));
+  player.weaponIndex = 0;
+  player.ammo = {};
+  player.weapons.forEach((w, i) => { player.ammo[i] = w.clip; });
+  player.x = 12.5; player.y = 12.5; player.angle = 0;
+  player.health = player.maxHealth; player.shield = player.maxShield;
+  player.qCd = 0; player.eCd = 0; player.ultCharge = 0; player.ultActive = false;
+  player.effects = {};
+
+  document.getElementById('heroSelect').style.display = 'none';
+  document.getElementById('gameContainer').style.display = 'block';
+  document.getElementById('gameOverOverlay').style.display = 'none';
+
+  waveNumber = 1; killCount = 0; score = 0; enemies = []; spawnQueue = []; waveIntermission = 0;
+  killFeedItems = [];
+  startWave();
+
+  gameState = 'playing';
+  viewCanvas.requestPointerLock();
+  updateWeaponHud();
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function togglePause(pause) {
+  if (pause) {
+    gameState = 'paused';
+    document.getElementById('pauseOverlay').style.display = 'flex';
+    if (document.pointerLockElement === viewCanvas) document.exitPointerLock();
+  } else {
+    gameState = 'playing';
+    document.getElementById('pauseOverlay').style.display = 'none';
+    viewCanvas.requestPointerLock();
+    lastTime = performance.now();
+  }
+}
+
+/* ============================== 波次 / 敌人生成 ============================== */
+function startWave() {
+  const count = 3 + Math.floor(waveNumber * 1.5);
+  spawnQueue = [];
+  for (let i = 0; i < count; i++) spawnQueue.push(0.6 * i + 0.4);
+  document.getElementById('waveText').textContent = 'WAVE ' + waveNumber;
+  showCenterMsg('第 ' + waveNumber + ' 波来袭！', 1.6);
+}
+
+function spawnEnemy() {
+  const sp = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+  const hp = 40 + waveNumber * 8;
+  enemies.push({
+    x: sp[0] + 0.5, y: sp[1] + 0.5, angle: 0,
+    health: hp, maxHealth: hp,
+    speed: 1.3 + Math.min(waveNumber * 0.05, 1.2),
+    radius: 0.28, fireCd: Math.random() * 0.6,
+    dmg: 6 + Math.min(waveNumber * 0.6, 20),
+    hitFlash: 0, dead: false, deathT: 0,
+    engageRange: 6.5
+  });
+}
+
+/* ============================== 技能逻辑 ============================== */
+function useAbilityQ() {
+  if (player.qCd > 0) return;
+  const hero = HEROES[player.hero];
+  player.qCd = hero.q.cooldown;
+  SFX.ability();
+  if (player.hero === 'assault') {
+    player.effects.dash = { timeLeft: 0.25 };
+  } else if (player.hero === 'recon') {
+    const dist = 3.5;
+    let nx = player.x + Math.cos(player.angle) * dist;
+    let ny = player.y + Math.sin(player.angle) * dist;
+    if (!isWall(nx, player.y)) player.x = nx;
+    if (!isWall(player.x, ny)) player.y = ny;
+  } else if (player.hero === 'support') {
+    player.health = Math.min(player.maxHealth, player.health + 35);
+  }
+}
+
+function useAbilityE() {
+  if (player.eCd > 0) return;
+  const hero = HEROES[player.hero];
+  player.eCd = hero.e.cooldown;
+  SFX.ability();
+  if (player.hero === 'assault') {
+    player.effects.barrier = { timeLeft: hero.e.duration };
+  } else if (player.hero === 'recon') {
+    player.effects.recon = { timeLeft: hero.e.duration };
+  } else if (player.hero === 'support') {
+    player.effects.healZone = { timeLeft: hero.e.duration, x: player.x, y: player.y };
+  }
+}
+
+function useUltimate() {
+  if (player.ultCharge < 100 || player.ultActive) return;
+  player.ultCharge = 0;
+  player.ultActive = true;
+  const hero = HEROES[player.hero];
+  player.ultTimeLeft = hero.ultDuration;
+  SFX.ult();
+  showCenterMsg(hero.ultName + '！', 1.4);
+  if (player.hero === 'assault') {
+    player.effects.berserk = { timeLeft: hero.ultDuration };
+  } else if (player.hero === 'recon') {
+    player.effects.deadeye = { timeLeft: hero.ultDuration };
+  } else if (player.hero === 'support') {
+    player.effects.sanctuary = { timeLeft: hero.ultDuration };
+    player.health = player.maxHealth;
+  }
+}
+
+/* ============================== 武器切换 / 射击 / 装弹 ============================== */
+function switchWeapon(i) {
+  if (i === player.weaponIndex || i >= player.weapons.length) return;
+  player.weaponIndex = i;
+  player.reloading = false;
+  updateWeaponHud();
+}
+function currentWeapon() { return player.weapons[player.weaponIndex]; }
+
+function startReload() {
+  const w = currentWeapon();
+  const idx = player.weaponIndex;
+  if (player.reloading) return;
+  if (player.ammo[idx] >= w.clip) return;
+  player.reloading = true;
+  player.reloadT = 0;
+  SFX.reload();
+}
+
+let lastShotTime = -9999;
+function tryShoot(now) {
+  const w = currentWeapon();
+  const idx = player.weaponIndex;
+  if (player.reloading) return;
+  const fireRate = player.effects.berserk ? w.fireRate * 0.5 : w.fireRate;
+  if (now - lastShotTime < fireRate) return;
+  if (player.ammo[idx] <= 0) { if (now - lastShotTime > 300) { SFX.empty(); lastShotTime = now; } return; }
+  lastShotTime = now;
+  if (!player.effects.berserk) player.ammo[idx]--;
+  fireShot(w);
+}
+
+function fireShot(w) {
+  SFX.shoot(w.kind);
+  const spread = (w.kind === 'sniper' && player.aiming) ? w.zoomSpread : w.spread;
+  const ang = player.angle + (Math.random() - 0.5) * spread * 6;
+  const dmgMult = player.effects.berserk ? 1.6 : 1;
+  const deadeye = player.effects.deadeye;
+  let dmg = w.dmg * dmgMult;
+  if (deadeye) dmg *= 6;
+
+  // raycast for wall distance
+  const wallDist = castRayDistance(player.x, player.y, ang);
+  // find nearest enemy hit along the ray
+  let bestT = wallDist, hitEnemy = null;
+  for (const en of enemies) {
+    if (en.dead) continue;
+    const t = raySphereIntersect(player.x, player.y, ang, en.x, en.y, en.radius);
+    if (t !== null && t < bestT) { bestT = t; hitEnemy = en; }
+  }
+  if (hitEnemy) {
+    hitEnemy.health -= dmg;
+    hitEnemy.hitFlash = 0.12;
+    player.ultCharge = Math.min(100, player.ultCharge + dmg * 0.12);
+    showHitMarker();
+    SFX.hit();
+    if (hitEnemy.health <= 0 && !hitEnemy.dead) {
+      hitEnemy.dead = true; hitEnemy.deathT = 0;
+      killCount++; score += 10 + waveNumber;
+      player.ultCharge = Math.min(100, player.ultCharge + 8);
+      addKillFeed('击杀了一名敌人 (+' + (10 + waveNumber) + ')');
+      SFX.kill();
+    }
+  }
+}
+
+function raySphereIntersect(ox, oy, ang, cx, cy, r) {
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  const fx = ox - cx, fy = oy - cy;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - r * r;
+  const disc = b * b - 4 * c;
+  if (disc < 0) return null;
+  const sq = Math.sqrt(disc);
+  const t1 = (-b - sq) / 2, t2 = (-b + sq) / 2;
+  if (t1 > 0.01) return t1;
+  if (t2 > 0.01) return t2;
+  return null;
+}
+
+/* DDA 光线投射：返回沿角度方向到墙壁的距离 */
+function castRayDistance(px, py, ang) {
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  let mapX = Math.floor(px), mapY = Math.floor(py);
+  const deltaDistX = Math.abs(dx) < 1e-9 ? 1e9 : Math.abs(1 / dx);
+  const deltaDistY = Math.abs(dy) < 1e-9 ? 1e9 : Math.abs(1 / dy);
+  let stepX, sideDistX, stepY, sideDistY;
+  if (dx < 0) { stepX = -1; sideDistX = (px - mapX) * deltaDistX; }
+  else { stepX = 1; sideDistX = (mapX + 1 - px) * deltaDistX; }
+  if (dy < 0) { stepY = -1; sideDistY = (py - mapY) * deltaDistY; }
+  else { stepY = 1; sideDistY = (mapY + 1 - py) * deltaDistY; }
+  let side = 0, hit = false, dist = 30;
+  for (let i = 0; i < 64; i++) {
+    if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+    else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+    if (mapX < 0 || mapY < 0 || mapX >= MAP_W || mapY >= MAP_H || grid[mapY][mapX] !== 0) {
+      dist = side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY);
+      hit = true; break;
+    }
+  }
+  return hit ? dist : 30;
+}
+function castRayFull(px, py, ang) {
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  let mapX = Math.floor(px), mapY = Math.floor(py);
+  const deltaDistX = Math.abs(dx) < 1e-9 ? 1e9 : Math.abs(1 / dx);
+  const deltaDistY = Math.abs(dy) < 1e-9 ? 1e9 : Math.abs(1 / dy);
+  let stepX, sideDistX, stepY, sideDistY;
+  if (dx < 0) { stepX = -1; sideDistX = (px - mapX) * deltaDistX; }
+  else { stepX = 1; sideDistX = (mapX + 1 - px) * deltaDistX; }
+  if (dy < 0) { stepY = -1; sideDistY = (py - mapY) * deltaDistY; }
+  else { stepY = 1; sideDistY = (mapY + 1 - py) * deltaDistY; }
+  let side = 0, dist = 30, wallType = 1;
+  for (let i = 0; i < 64; i++) {
+    if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
+    else { sideDistY += deltaDistY; mapY += stepY; side = 1; }
+    if (mapX < 0 || mapY < 0 || mapX >= MAP_W || mapY >= MAP_H) { dist = 30; break; }
+    if (grid[mapY][mapX] !== 0) {
+      wallType = grid[mapY][mapX];
+      dist = side === 0 ? (sideDistX - deltaDistX) : (sideDistY - deltaDistY);
+      break;
+    }
+  }
+  return { dist, side, wallType };
+}
+
+function hasLineOfSight(x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.01) return true;
+  const ang = Math.atan2(dy, dx);
+  return castRayDistance(x0, y0, ang) > dist - 0.15;
+}
+
+/* ============================== UI 辅助 ============================== */
+function showCenterMsg(text, seconds) {
+  const el = document.getElementById('centerMsg');
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(showCenterMsg._t);
+  showCenterMsg._t = setTimeout(() => { el.style.opacity = '0'; }, seconds * 1000);
+}
+function showHitMarker() {
+  const el = document.getElementById('hitmarker');
+  el.style.opacity = '1';
+  clearTimeout(showHitMarker._t);
+  showHitMarker._t = setTimeout(() => { el.style.opacity = '0'; }, 120);
+}
+function addKillFeed(text) {
+  killFeedItems.unshift({ text, t: 3 });
+  if (killFeedItems.length > 5) killFeedItems.pop();
+  renderKillFeed();
+}
+function renderKillFeed() {
+  const el = document.getElementById('killFeed');
+  el.innerHTML = '';
+  killFeedItems.forEach(k => { const d = document.createElement('div'); d.textContent = k.text; el.appendChild(d); });
+}
+function updateWeaponHud() {
+  const w = currentWeapon();
+  document.getElementById('weaponName').textContent = w.name + (player.weapons.length > 1 ? '  [1/2 切换]' : '');
+}
+
+/* ============================== 主循环 ============================== */
+let lastTime = performance.now();
+function loop(now) {
+  if (gameState === 'playing') {
+    let dt = (now - lastTime) / 1000;
+    dt = Math.min(dt, 0.05);
+    lastTime = now;
+    update(dt, now);
+    render();
+  } else if (gameState === 'paused') {
+    lastTime = now;
+  }
+  if (gameState !== 'gameover') requestAnimationFrame(loop);
+}
+
+function update(dt, now) {
+  // mouse look
+  player.angle += mouseDX * 0.0022;
+  mouseDX = 0;
+  player.aiming = mouseRightDown && currentWeapon().kind === 'sniper';
+
+  // cooldowns / timers
+  player.qCd = Math.max(0, player.qCd - dt);
+  player.eCd = Math.max(0, player.eCd - dt);
+  if (player.reloading) {
+    player.reloadT += dt;
+    const w = currentWeapon();
+    if (player.reloadT >= w.reload / 1000) {
+      player.ammo[player.weaponIndex] = w.clip;
+      player.reloading = false;
+    }
+  }
+  for (const key of Object.keys(player.effects)) {
+    player.effects[key].timeLeft -= dt;
+    if (player.effects[key].timeLeft <= 0) delete player.effects[key];
+  }
+  if (player.ultActive) {
+    player.ultTimeLeft -= dt;
+    if (player.ultTimeLeft <= 0) player.ultActive = false;
+  }
+
+  // movement
+  let speedMult = 1;
+  if (player.effects.dash) speedMult = 4.5;
+  else if (keys['ShiftLeft'] || keys['ShiftRight']) speedMult = 1.6;
+  const baseSpeed = 3.2 * speedMult;
+  let mx = 0, my = 0;
+  if (keys['KeyW']) { mx += Math.cos(player.angle); my += Math.sin(player.angle); }
+  if (keys['KeyS']) { mx -= Math.cos(player.angle); my -= Math.sin(player.angle); }
+  if (keys['KeyA']) { mx += Math.cos(player.angle - Math.PI / 2); my += Math.sin(player.angle - Math.PI / 2); }
+  if (keys['KeyD']) { mx += Math.cos(player.angle + Math.PI / 2); my += Math.sin(player.angle + Math.PI / 2); }
+  const len = Math.hypot(mx, my);
+  if (len > 0.001) {
+    mx = mx / len * baseSpeed * dt;
+    my = my / len * baseSpeed * dt;
+    const r = player.radius;
+    if (!isWall(player.x + mx + Math.sign(mx) * r, player.y)) player.x += mx;
+    if (!isWall(player.x, player.y + my + Math.sign(my) * r)) player.y += my;
+  }
+
+  // shooting
+  if (mouseDown) tryShoot(now);
+
+  // shield regen
+  if (player.shieldRegenDelay > 0) player.shieldRegenDelay -= dt;
+  else if (player.shield < player.maxShield) player.shield = Math.min(player.maxShield, player.shield + 18 * dt);
+
+  // support passive heal zone
+  if (player.effects.healZone) {
+    const z = player.effects.healZone;
+    const d = Math.hypot(player.x - z.x, player.y - z.y);
+    if (d < 2.2) player.health = Math.min(player.maxHealth, player.health + 20 * dt);
+  }
+
+  // sanctuary invuln handled in damage function
+
+  updateEnemies(dt, now);
+  updateSpawns(dt);
+  updateHud();
+
+  if (player.health <= 0 && player.alive) {
+    player.alive = false;
+    endGame();
+  }
+}
+
+function damagePlayer(amount) {
+  if (player.effects.sanctuary) return;
+  hitFlashT = 0.25;
+  document.getElementById('vignette').style.boxShadow = 'inset 0 0 140px 40px rgba(229,57,53,0.55)';
+  clearTimeout(damagePlayer._t);
+  damagePlayer._t = setTimeout(() => { document.getElementById('vignette').style.boxShadow = 'inset 0 0 0 0 rgba(255,0,0,0)'; }, 220);
+  player.shieldRegenDelay = 3.5;
+  const reduction = player.effects.barrier ? 0.5 : 1;
+  let dmg = amount * reduction;
+  if (player.shield > 0) {
+    const absorbed = Math.min(player.shield, dmg);
+    player.shield -= absorbed;
+    dmg -= absorbed;
+  }
+  player.health -= dmg;
+  SFX.hurt();
+}
+
+function updateSpawns(dt) {
+  for (let i = spawnQueue.length - 1; i >= 0; i--) {
+    spawnQueue[i] -= dt;
+    if (spawnQueue[i] <= 0) { spawnEnemy(); spawnQueue.splice(i, 1); }
+  }
+  const aliveCount = enemies.filter(e => !e.dead).length;
+  if (aliveCount === 0 && spawnQueue.length === 0) {
+    waveIntermission += dt;
+    if (waveIntermission > 2.4) {
+      waveIntermission = 0;
+      waveNumber++;
+      enemies = enemies.filter(e => e.deathT < 1);
+      startWave();
+    }
+  }
+  // clean up finished death animations
+  enemies = enemies.filter(e => !(e.dead && e.deathT > 1));
+}
+
+function updateEnemies(dt, now) {
+  for (const en of enemies) {
+    if (en.dead) { en.deathT += dt; continue; }
+    if (en.hitFlash > 0) en.hitFlash -= dt;
+    const dx = player.x - en.x, dy = player.y - en.y;
+    const dist = Math.hypot(dx, dy);
+    const los = hasLineOfSight(en.x, en.y, player.x, player.y);
+    en.fireCd -= dt;
+    if (los && dist < en.engageRange) {
+      en.angle = Math.atan2(dy, dx);
+      if (dist > 2.6) {
+        const spd = en.speed * dt;
+        const nx = en.x + Math.cos(en.angle) * spd, ny = en.y + Math.sin(en.angle) * spd;
+        if (!isWall(nx + Math.sign(Math.cos(en.angle)) * en.radius, en.y)) en.x = nx;
+        if (!isWall(en.x, ny + Math.sign(Math.sin(en.angle)) * en.radius)) en.y = ny;
+      }
+      if (en.fireCd <= 0) {
+        en.fireCd = 0.9 + Math.random() * 0.5;
+        const hitChance = Math.max(0.25, 1 - dist / en.engageRange);
+        if (Math.random() < hitChance) damagePlayer(en.dmg * (0.7 + Math.random() * 0.6));
+      }
+    } else {
+      // wander / path toward player around obstacles
+      const tryAngle = Math.atan2(dy, dx);
+      let moved = false;
+      for (const off of [0, 0.5, -0.5, 1.0, -1.0]) {
+        const a = tryAngle + off;
+        const spd = en.speed * dt;
+        const nx = en.x + Math.cos(a) * spd, ny = en.y + Math.sin(a) * spd;
+        if (!isWall(nx, ny)) { en.x = nx; en.y = ny; en.angle = a; moved = true; break; }
+      }
+    }
+  }
+}
+
+function endGame() {
+  gameState = 'gameover';
+  SFX.gameover();
+  if (document.pointerLockElement === viewCanvas) document.exitPointerLock();
+  if (waveNumber > bestWave) { bestWave = waveNumber; safeSet('shooterBestWave', bestWave); }
+  document.getElementById('gameOverStats').innerHTML =
+    '英雄: ' + HEROES[player.hero].name + '<br>' +
+    '存活至第 <b>' + waveNumber + '</b> 波　|　击杀数: <b>' + killCount + '</b>　|　得分: <b>' + score + '</b><br>' +
+    '历史最高波次: ' + bestWave;
+  document.getElementById('gameOverOverlay').style.display = 'flex';
+}
+
+/* ============================== HUD 刷新 ============================== */
+function updateHud() {
+  document.getElementById('healthFill').style.width = Math.max(0, player.health / player.maxHealth * 100) + '%';
+  document.getElementById('shieldFill').style.width = Math.max(0, player.shield / player.maxShield * 100) + '%';
+  document.getElementById('barText').textContent = Math.max(0, Math.round(player.health)) + '/' + player.maxHealth;
+  document.getElementById('shieldText').textContent = Math.max(0, Math.round(player.shield)) + '/' + player.maxShield;
+
+  const w = currentWeapon();
+  const idx = player.weaponIndex;
+  document.getElementById('ammoText').textContent = (player.effects.berserk ? '∞' : player.ammo[idx]) + ' / ' + w.clip;
+  const reloadBar = document.getElementById('reloadBar');
+  if (player.reloading) {
+    reloadBar.style.display = 'block';
+    document.getElementById('reloadFill').style.width = Math.min(100, player.reloadT / (w.reload / 1000) * 100) + '%';
+  } else reloadBar.style.display = 'none';
+
+  const qCd = document.getElementById('qCd'), eCd = document.getElementById('eCd');
+  if (player.qCd > 0) { qCd.style.display = 'flex'; qCd.textContent = player.qCd.toFixed(1); } else qCd.style.display = 'none';
+  if (player.eCd > 0) { eCd.style.display = 'flex'; eCd.textContent = player.eCd.toFixed(1); } else eCd.style.display = 'none';
+
+  document.getElementById('ultBarFill').style.width = player.ultCharge + '%';
+  document.getElementById('ultSlot').classList.toggle('ready', player.ultCharge >= 100);
+
+  document.getElementById('scoreText').textContent = '击杀: ' + killCount + '　得分: ' + score + '　历史最高波次: ' + bestWave;
+
+  for (const k of killFeedItems) k.t -= 1 / 60;
+  const before = killFeedItems.length;
+  killFeedItems = killFeedItems.filter(k => k.t > 0);
+  if (killFeedItems.length !== before) renderKillFeed();
+}
+
+/* ============================== 渲染（光线投射） ============================== */
+const viewCtx = viewCanvas.getContext('2d');
+const FOV = 66 * Math.PI / 180;
+const NORMAL_FOV = FOV, ZOOM_FOV = 18 * Math.PI / 180;
+let RES_W = 480, RES_H = 270;
+function resizeCanvas() {
+  viewCanvas.width = RES_W;
+  viewCanvas.height = RES_H;
+}
+resizeCanvas();
+window.addEventListener('resize', () => { /* internal resolution stays fixed for perf; CSS scales it */ });
+
+function render() {
+  const fov = player.aiming ? ZOOM_FOV : FOV;
+  const w = RES_W, h = RES_H;
+  // sky/ceiling & floor
+  const grad1 = viewCtx.createLinearGradient(0, 0, 0, h / 2);
+  grad1.addColorStop(0, '#1b2436'); grad1.addColorStop(1, '#2c3a52');
+  viewCtx.fillStyle = grad1; viewCtx.fillRect(0, 0, w, h / 2);
+  const grad2 = viewCtx.createLinearGradient(0, h / 2, 0, h);
+  grad2.addColorStop(0, '#22281f'); grad2.addColorStop(1, '#0c0f0a');
+  viewCtx.fillStyle = grad2; viewCtx.fillRect(0, h / 2, w, h / 2);
+
+  const zbuffer = new Array(w);
+  const colStep = 2;
+  for (let x = 0; x < w; x += colStep) {
+    const rayAngle = player.angle - fov / 2 + (x / w) * fov;
+    const r = castRayFull(player.x, player.y, rayAngle);
+    const corrected = r.dist * Math.cos(rayAngle - player.angle);
+    zbuffer[x] = corrected;
+    const lineH = Math.min(h * 3, h / Math.max(corrected, 0.0001));
+    const y0 = h / 2 - lineH / 2;
+    let shade = 1 / (1 + corrected * corrected * 0.06);
+    if (r.side === 1) shade *= 0.72;
+    let base = r.wallType === 2 ? [150, 105, 60] : [90, 100, 120];
+    const col = `rgb(${Math.floor(base[0]*shade)},${Math.floor(base[1]*shade)},${Math.floor(base[2]*shade)})`;
+    viewCtx.fillStyle = col;
+    viewCtx.fillRect(x, Math.max(0, y0), colStep, Math.min(h, lineH));
+  }
+
+  // sprites (enemies), farthest first
+  const sorted = enemies.slice().sort((a, b) => {
+    const da = (a.x - player.x) ** 2 + (a.y - player.y) ** 2;
+    const db = (b.x - player.x) ** 2 + (b.y - player.y) ** 2;
+    return db - da;
+  });
+  for (const en of sorted) {
+    drawSprite(en, w, h, fov, zbuffer, colStep);
+  }
+
+  drawMinimap();
+}
+
+function drawSprite(en, w, h, fov, zbuffer, colStep) {
+  const dx = en.x - player.x, dy = en.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.1) return;
+  let rel = Math.atan2(dy, dx) - player.angle;
+  while (rel > Math.PI) rel -= Math.PI * 2;
+  while (rel < -Math.PI) rel += Math.PI * 2;
+  if (Math.abs(rel) > fov / 2 + 0.3) return;
+  const depth = dist * Math.cos(rel);
+  if (depth < 0.15) return;
+  const screenX = (0.5 + rel / fov) * w;
+  const size = Math.min(h * 2.4, h / depth);
+  const topY = h / 2 - size / 2;
+  const alive = !en.dead;
+  const shrink = en.dead ? Math.max(0.05, 1 - en.deathT * 1.4) : 1;
+  const spriteW = size * 0.55 * shrink, spriteH = size * shrink;
+  const left = screenX - spriteW / 2;
+
+  // occlusion check + draw only visible columns
+  let anyVisible = false;
+  for (let cx = Math.max(0, Math.floor(left)); cx < Math.min(w, Math.ceil(left + spriteW)); cx += colStep) {
+    if (zbuffer[cx] === undefined || depth < zbuffer[cx] + 0.05) { anyVisible = true; break; }
+  }
+  if (!anyVisible) return;
+
+  viewCtx.save();
+  viewCtx.globalAlpha = en.dead ? Math.max(0, 1 - en.deathT) : 1;
+  const bodyColor = en.hitFlash > 0 ? '#ffffff' : (alive ? '#c0392b' : '#7a2318');
+  // head
+  viewCtx.fillStyle = bodyColor;
+  viewCtx.beginPath();
+  viewCtx.ellipse(screenX, topY + spriteH * 0.18, spriteW * 0.28, spriteH * 0.18, 0, 0, Math.PI * 2);
+  viewCtx.fill();
+  // body
+  viewCtx.fillRect(screenX - spriteW * 0.32, topY + spriteH * 0.32, spriteW * 0.64, spriteH * 0.5);
+  // legs
+  viewCtx.fillRect(screenX - spriteW * 0.28, topY + spriteH * 0.82, spriteW * 0.22, spriteH * 0.18);
+  viewCtx.fillRect(screenX + spriteW * 0.06, topY + spriteH * 0.82, spriteW * 0.22, spriteH * 0.18);
+  viewCtx.restore();
+
+  if (alive) {
+    const barW = spriteW * 0.9;
+    viewCtx.fillStyle = '#300';
+    viewCtx.fillRect(screenX - barW / 2, topY - 8, barW, 4);
+    viewCtx.fillStyle = '#4caf50';
+    viewCtx.fillRect(screenX - barW / 2, topY - 8, barW * Math.max(0, en.health / en.maxHealth), 4);
+  }
+}
+
+/* ---------- 小地图 ---------- */
+const mmCanvas = document.getElementById('minimap');
+const mmCtx = mmCanvas.getContext('2d');
+mmCanvas.width = 150; mmCanvas.height = 150;
+function drawMinimap() {
+  const scale = mmCanvas.width / MAP_W;
+  mmCtx.fillStyle = 'rgba(10,12,16,0.9)';
+  mmCtx.fillRect(0, 0, mmCanvas.width, mmCanvas.height);
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      if (grid[y][x] !== 0) {
+        mmCtx.fillStyle = grid[y][x] === 2 ? '#8d6e63' : '#3a4356';
+        mmCtx.fillRect(x * scale, y * scale, scale, scale);
+      }
+    }
+  }
+  const revealing = !!player.effects.recon;
+  enemies.forEach(en => {
+    if (en.dead) return;
+    mmCtx.fillStyle = revealing ? '#ff5252' : 'rgba(255,82,82,0.55)';
+    mmCtx.beginPath();
+    mmCtx.arc(en.x * scale, en.y * scale, 2.4, 0, Math.PI * 2);
+    mmCtx.fill();
+  });
+  // player arrow
+  mmCtx.save();
+  mmCtx.translate(player.x * scale, player.y * scale);
+  mmCtx.rotate(player.angle);
+  mmCtx.fillStyle = '#4caf50';
+  mmCtx.beginPath();
+  mmCtx.moveTo(6, 0); mmCtx.lineTo(-4, 4); mmCtx.lineTo(-4, -4);
+  mmCtx.closePath(); mmCtx.fill();
+  mmCtx.restore();
+}
+</script>
+</body>
+</html>

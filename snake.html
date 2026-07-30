@@ -100,7 +100,15 @@ const ROWS = canvas.height / GRID;
 
 let snake, direction, nextDirection, food, score, best, gameOver, paused, speedMs, loopId;
 
-best = Number(localStorage.getItem('snakeBest') || 0);
+// some mobile browsers block localStorage on file:// pages; never let that crash the game
+function safeGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* ignore */ }
+}
+
+best = Number(safeGet('snakeBest') || 0);
 bestEl.textContent = best;
 
 function init() {
@@ -175,7 +183,7 @@ function endGame() {
   gameOver = true;
   if (score > best) {
     best = score;
-    localStorage.setItem('snakeBest', best);
+    safeSet('snakeBest', best);
     bestEl.textContent = best;
   }
   overlayText.textContent = `游戏结束！得分: ${score}`;

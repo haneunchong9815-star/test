@@ -85,7 +85,15 @@ const GROUND_HEIGHT = 60;
 
 let bird, pipes, score, best, frame, state; // state: 'ready' | 'playing' | 'over'
 
-best = Number(localStorage.getItem('flappyBest') || 0);
+// some mobile browsers block localStorage on file:// pages; never let that crash the game
+function safeGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* ignore */ }
+}
+
+best = Number(safeGet('flappyBest') || 0);
 bestEl.textContent = best;
 
 function reset() {
@@ -163,7 +171,7 @@ function endGame() {
   state = 'over';
   if (score > best) {
     best = score;
-    localStorage.setItem('flappyBest', best);
+    safeSet('flappyBest', best);
     bestEl.textContent = best;
   }
   overlayText.textContent = `游戏结束！得分: ${score}`;
